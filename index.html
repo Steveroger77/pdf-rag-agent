@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NEXUS · PDF Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&family=Inter:wght@300;400;500&display=swap" rel="stylesheet" />
+<style>
+  /* ── Reset & root ─────────────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:         #04060f;
+    --glass:      rgba(255,255,255,0.04);
+    --glass-b:    rgba(255,255,255,0.09);
+    --border:     rgba(255,255,255,0.08);
+    --border-h:   rgba(120,200,255,0.25);
+    --cyan:       #38e8ff;
+    --blue:       #4f8eff;
+    --violet:     #a855f7;
+    --green:      #22d3a0;
+    --red:        #ff5577;
+    --text:       #e8edf5;
+    --muted:      #6b7a99;
+    --card-r:     18px;
+    --glow-c:     rgba(56,232,255,0.15);
+    --glow-v:     rgba(168,85,247,0.12);
+  }
+
+  html, body { height: 100%; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    min-height: 100vh;
+  }
+
+  /* ── Animated background ─────────────────────────────────────────────── */
+  .bg-canvas {
+    position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  }
+  .orb {
+    position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.55;
+    animation: drift 18s ease-in-out infinite alternate;
+  }
+  .orb-1 { width: 520px; height: 520px; background: radial-gradient(circle, #1a2fff55, transparent 70%); top: -100px; left: -120px; animation-duration: 22s; }
+  .orb-2 { width: 400px; height: 400px; background: radial-gradient(circle, #a855f733, transparent 70%); top: 30%; right: -80px; animation-duration: 16s; animation-delay: -6s; }
+  .orb-3 { width: 340px; height: 340px; background: radial-gradient(circle, #38e8ff22, transparent 70%); bottom: 5%; left: 30%; animation-duration: 20s; animation-delay: -10s; }
+
+  @keyframes drift {
+    from { transform: translate(0,0) scale(1); }
+    to   { transform: translate(40px, 50px) scale(1.1); }
+  }
+
+  /* grid lines */
+  .grid-overlay {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(56,232,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56,232,255,0.025) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+
+  /* ── Layout ──────────────────────────────────────────────────────────── */
+  .app-shell {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-height: 100vh;
+    max-width: 1300px;
+    margin: 0 auto;
+    padding: 0 24px 48px;
+  }
+
+  /* ── Header ──────────────────────────────────────────────────────────── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 28px 0 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 32px;
+  }
+
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 38px; height: 38px;
+    background: linear-gradient(135deg, var(--cyan), var(--violet));
+    border-radius: 10px;
+    display: grid; place-items: center;
+    font-size: 18px;
+    box-shadow: 0 0 20px var(--glow-c);
+  }
+  .logo-text { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1.35rem; letter-spacing: 0.06em; }
+  .logo-sub  { font-family: 'DM Mono', monospace; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.12em; }
+
+  .header-pills { display: flex; gap: 8px; align-items: center; }
+  .pill {
+    font-family: 'DM Mono', monospace; font-size: 0.68rem;
+    padding: 5px 12px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--glass); color: var(--muted);
+    letter-spacing: 0.06em;
+  }
+  .pill.active { border-color: rgba(56,232,255,0.35); color: var(--cyan); background: rgba(56,232,255,0.08); }
+
+  /* ── Main grid ───────────────────────────────────────────────────────── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+
+  /* ── Glass card ──────────────────────────────────────────────────────── */
+  .card {
+    background: var(--glass);
+    border: 1px solid var(--border);
+    border-radius: var(--card-r);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    padding: 24px;
+    transition: border-color .25s;
+  }
+  .card:hover { border-color: var(--border-h); }
+
+  .card-title {
+    font-family: 'Syne', sans-serif; font-weight: 700;
+    font-size: 0.8rem; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--cyan); margin-bottom: 20px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title::before {
+    content: ''; display: block;
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--cyan);
+    box-shadow: 0 0 8px var(--cyan);
+  }
+
+  /* ── Upload zone ─────────────────────────────────────────────────────── */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 14px;
+    padding: 32px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .25s, background .25s;
+    position: relative;
+  }
+  .upload-zone.dragover, .upload-zone:hover {
+    border-color: rgba(56,232,255,0.45);
+    background: rgba(56,232,255,0.04);
+  }
+  .upload-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .upload-icon { font-size: 2rem; margin-bottom: 10px; }
+  .upload-label {
+    font-family: 'Syne', sans-serif; font-size: 0.9rem; font-weight: 600;
+    color: var(--text);
+  }
+  .upload-hint { font-size: 0.72rem; color: var(--muted); margin-top: 6px; font-family: 'DM Mono', monospace; }
+
+  /* ── Doc stats ───────────────────────────────────────────────────────── */
+  .doc-stats {
+    display: none;
+    margin-top: 18px;
+    background: rgba(56,232,255,0.06);
+    border: 1px solid rgba(56,232,255,0.15);
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .doc-stats.show { display: block; }
+  .stat-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+  .stat-label { font-family: 'DM Mono', monospace; font-size: 0.7rem; color: var(--muted); }
+  .stat-value { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--cyan); }
+
+  /* ── Quick actions ───────────────────────────────────────────────────── */
+  .action-btn {
+    width: 100%; padding: 11px 16px;
+    border-radius: 10px; border: 1px solid var(--border);
+    background: var(--glass); color: var(--text);
+    font-family: 'Syne', sans-serif; font-size: 0.8rem; font-weight: 600;
+    cursor: pointer; transition: all .2s;
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 8px;
+    letter-spacing: 0.03em;
+  }
+  .action-btn:hover:not(:disabled) {
+    border-color: rgba(56,232,255,0.3);
+    background: rgba(56,232,255,0.06);
+    color: var(--cyan);
+    transform: translateY(-1px);
+  }
+  .action-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .action-btn .btn-icon { font-size: 1rem; }
+
+  .action-btn.violet:hover:not(:disabled) {
+    border-color: rgba(168,85,247,0.3);
+    background: rgba(168,85,247,0.06);
+    color: var(--violet);
+  }
+
+  /* ── Upload progress ────────────────────────────────────────────────── */
+  .progress-bar-wrap {
+    display: none; margin-top: 14px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 999px; height: 4px; overflow: hidden;
+  }
+  .progress-bar-wrap.show { display: block; }
+  .progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--cyan), var(--violet));
+    border-radius: 999px;
+    transition: width .4s ease;
+    animation: shimmer 1.5s infinite;
+  }
+  @keyframes shimmer {
+    0%  { filter: brightness(1); }
+    50% { filter: brightness(1.4); }
+    100%{ filter: brightness(1); }
+  }
+
+  /* ── Right panel ─────────────────────────────────────────────────────── */
+  .right-panel { display: flex; flex-direction: column; gap: 20px; }
+
+  /* ── Chat area ────────────────────────────────────────────────────────── */
+  .chat-card { display: flex; flex-direction: column; height: 560px; }
+
+  .messages {
+    flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+    padding-right: 8px; margin-bottom: 16px;
+    scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.1) transparent;
+  }
+
+  /* Welcome state */
+  .welcome-state {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center;
+    opacity: 0.6;
+  }
+  .welcome-state .w-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .welcome-state p { font-size: 0.82rem; color: var(--muted); max-width: 260px; line-height: 1.6; }
+
+  /* Message bubbles */
+  .msg { display: flex; flex-direction: column; gap: 6px; animation: fadeUp .35s ease; }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg-meta {
+    font-family: 'DM Mono', monospace; font-size: 0.62rem; letter-spacing: 0.08em;
+    color: var(--muted); padding: 0 4px;
+  }
+  .msg.user .msg-meta { text-align: right; color: rgba(79,142,255,0.7); }
+  .msg.user { align-items: flex-end; }
+
+  .bubble {
+    max-width: 85%;
+    padding: 12px 16px;
+    border-radius: 14px;
+    font-size: 0.875rem; line-height: 1.65;
+    border: 1px solid var(--border);
+  }
+  .msg.user .bubble {
+    background: rgba(79,142,255,0.1);
+    border-color: rgba(79,142,255,0.25);
+    border-bottom-right-radius: 4px;
+  }
+  .msg.ai .bubble {
+    background: rgba(255,255,255,0.04);
+    border-color: var(--border);
+    border-bottom-left-radius: 4px;
+    white-space: pre-wrap;
+  }
+  .msg.ai.error .bubble {
+    background: rgba(255,85,119,0.08);
+    border-color: rgba(255,85,119,0.25);
+    color: #ff8fa3;
+  }
+
+  /* Thinking indicator */
+  .thinking-bubble {
+    display: flex; align-items: center; gap: 6px;
+    padding: 14px 18px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    border-radius: 14px; border-bottom-left-radius: 4px;
+    width: fit-content;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
+  .dot:nth-child(1) { animation: blink 1.2s ease-in-out infinite; }
+  .dot:nth-child(2) { animation: blink 1.2s ease-in-out infinite .2s; }
+  .dot:nth-child(3) { animation: blink 1.2s ease-in-out infinite .4s; }
+  @keyframes blink {
+    0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+    40%           { opacity: 1;   transform: scale(1.1); }
+  }
+
+  /* Sources */
+  .sources-wrap {
+    margin-top: 10px; font-size: 0.73rem; color: var(--muted);
+    font-family: 'DM Mono', monospace;
+  }
+  .sources-label {
+    color: var(--violet); font-size: 0.67rem; letter-spacing: 0.08em;
+    margin-bottom: 6px; display: block;
+  }
+  .source-chip {
+    background: rgba(168,85,247,0.06);
+    border: 1px solid rgba(168,85,247,0.15);
+    border-radius: 8px; padding: 6px 10px;
+    margin-bottom: 5px; font-size: 0.67rem;
+    line-height: 1.5; color: #9b7fc4;
+  }
+
+  /* ── Input bar ────────────────────────────────────────────────────────── */
+  .input-bar {
+    display: flex; gap: 10px; align-items: flex-end;
+    border-top: 1px solid var(--border); padding-top: 16px;
+  }
+  .input-bar textarea {
+    flex: 1; resize: none; min-height: 44px; max-height: 120px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid var(--border);
+    border-radius: 12px; color: var(--text);
+    font-family: 'Inter', sans-serif; font-size: 0.875rem;
+    padding: 11px 14px; outline: none;
+    transition: border-color .2s;
+    scrollbar-width: none;
+  }
+  .input-bar textarea:focus { border-color: rgba(56,232,255,0.35); }
+  .input-bar textarea::placeholder { color: var(--muted); }
+
+  .send-btn {
+    width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+    background: linear-gradient(135deg, var(--cyan), var(--blue));
+    border: none; cursor: pointer;
+    display: grid; place-items: center; font-size: 1.1rem;
+    transition: all .2s; box-shadow: 0 0 16px rgba(56,232,255,0.3);
+  }
+  .send-btn:hover:not(:disabled) { transform: scale(1.06); box-shadow: 0 0 24px rgba(56,232,255,0.5); }
+  .send-btn:disabled { opacity: 0.35; cursor: not-allowed; box-shadow: none; }
+
+  /* ── Suggested questions ─────────────────────────────────────────────── */
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .sugg-chip {
+    font-family: 'DM Mono', monospace; font-size: 0.7rem;
+    padding: 6px 12px; border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--glass); color: var(--muted);
+    cursor: pointer; transition: all .2s;
+    letter-spacing: 0.04em;
+  }
+  .sugg-chip:hover {
+    border-color: rgba(56,232,255,0.3); color: var(--cyan);
+    background: rgba(56,232,255,0.06); transform: translateY(-1px);
+  }
+
+  /* ── Toast ───────────────────────────────────────────────────────────── */
+  .toast {
+    position: fixed; bottom: 28px; right: 28px; z-index: 999;
+    padding: 12px 20px; border-radius: 12px;
+    font-family: 'DM Mono', monospace; font-size: 0.78rem;
+    border: 1px solid; backdrop-filter: blur(20px);
+    opacity: 0; transform: translateY(10px);
+    transition: all .3s ease; pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.success { background: rgba(34,211,160,0.1); border-color: rgba(34,211,160,0.3); color: var(--green); }
+  .toast.error   { background: rgba(255,85,119,0.1); border-color: rgba(255,85,119,0.3); color: var(--red); }
+  .toast.info    { background: rgba(56,232,255,0.08); border-color: rgba(56,232,255,0.2); color: var(--cyan); }
+
+  /* ── Responsive ──────────────────────────────────────────────────────── */
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .chat-card { height: 480px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Animated background -->
+<div class="bg-canvas">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+</div>
+<div class="grid-overlay"></div>
+
+<div class="app-shell">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">⬡</div>
+      <div>
+        <div class="logo-text">NEXUS</div>
+        <div class="logo-sub">PDF Intelligence System</div>
+      </div>
+    </div>
+    <div class="header-pills">
+      <div class="pill active" id="statusPill">● OLLAMA · MISTRAL</div>
+      <div class="pill" id="docPill">NO DOCUMENT</div>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <div class="main-grid">
+
+    <!-- Left sidebar -->
+    <aside>
+      <!-- Upload card -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Document Ingestion</div>
+
+        <div class="upload-zone" id="uploadZone">
+          <input type="file" id="fileInput" accept=".pdf" />
+          <div class="upload-icon">📄</div>
+          <div class="upload-label">Drop PDF here</div>
+          <div class="upload-hint">or click to browse · max 50 MB</div>
+        </div>
+
+        <div class="progress-bar-wrap" id="progressWrap">
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <div class="doc-stats" id="docStats">
+          <div class="stat-row">
+            <span class="stat-label">FILE</span>
+            <span class="stat-value" id="statFile">—</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">PAGES</span>
+            <span class="stat-value" id="statPages">—</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">CHUNKS</span>
+            <span class="stat-value" id="statChunks">—</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label">CHARS</span>
+            <span class="stat-value" id="statChars">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick actions -->
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-title">Quick Actions</div>
+        <button class="action-btn" id="btnSummarize" disabled onclick="summarize()">
+          <span class="btn-icon">⚡</span> Summarize Document
+        </button>
+        <button class="action-btn violet" id="btnReset" disabled onclick="resetDoc()">
+          <span class="btn-icon">↺</span> Clear Document
+        </button>
+      </div>
+
+      <!-- Suggested prompts -->
+      <div class="card">
+        <div class="card-title">Suggested Queries</div>
+        <div class="suggestions">
+          <div class="sugg-chip" onclick="usePrompt(this)">What is this document about?</div>
+          <div class="sugg-chip" onclick="usePrompt(this)">What methodology was used?</div>
+          <div class="sugg-chip" onclick="usePrompt(this)">Key findings and conclusions?</div>
+          <div class="sugg-chip" onclick="usePrompt(this)">List the main topics covered</div>
+          <div class="sugg-chip" onclick="usePrompt(this)">What data or evidence is presented?</div>
+          <div class="sugg-chip" onclick="usePrompt(this)">What are the recommendations?</div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Right panel -->
+    <div class="right-panel">
+      <div class="card chat-card">
+        <div class="card-title">AI Question &amp; Answer Interface</div>
+
+        <div class="messages" id="messages">
+          <div class="welcome-state" id="welcomeState">
+            <div class="w-icon">🧠</div>
+            <p>Upload a PDF document to begin intelligent analysis powered by Ollama Mistral + RAG</p>
+          </div>
+        </div>
+
+        <div class="input-bar">
+          <textarea
+            id="questionInput"
+            placeholder="Ask anything about your document…"
+            rows="1"
+            onkeydown="handleKey(event)"
+            oninput="autoResize(this)"
+          ></textarea>
+          <button class="send-btn" id="sendBtn" onclick="sendQuestion()" disabled title="Send">➤</button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main-grid -->
+</div><!-- /app-shell -->
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── State ───────────────────────────────────────────────────────────────────
+let docLoaded = false;
+let isThinking = false;
+
+// ── Utilities ───────────────────────────────────────────────────────────────
+function toast(msg, type = 'info', dur = 3500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast ${type} show`;
+  setTimeout(() => { t.className = 'toast'; }, dur);
+}
+
+function setDocState(loaded) {
+  docLoaded = loaded;
+  document.getElementById('sendBtn').disabled     = !loaded || isThinking;
+  document.getElementById('btnSummarize').disabled = !loaded;
+  document.getElementById('btnReset').disabled    = !loaded;
+  document.getElementById('docPill').textContent  = loaded ? '● DOCUMENT READY' : 'NO DOCUMENT';
+  if (loaded) document.getElementById('docPill').style.color = 'var(--green)';
+  else        document.getElementById('docPill').style.color = '';
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function scrollChat() {
+  const m = document.getElementById('messages');
+  m.scrollTop = m.scrollHeight;
+}
+
+function removeWelcome() {
+  const w = document.getElementById('welcomeState');
+  if (w) w.remove();
+}
+
+function addMessage(role, text, sources = []) {
+  removeWelcome();
+  const msgs = document.getElementById('messages');
+
+  const div  = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  const meta   = document.createElement('div');
+  meta.className = 'msg-meta';
+  meta.textContent = role === 'user' ? 'YOU' : 'NEXUS · MISTRAL';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = text;
+
+  div.appendChild(meta);
+  div.appendChild(bubble);
+
+  if (sources.length && role === 'ai') {
+    const sw = document.createElement('div');
+    sw.className = 'sources-wrap';
+    sw.innerHTML = `<span class="sources-label">▸ RETRIEVED CONTEXT CHUNKS (${sources.length})</span>`;
+    sources.forEach(s => {
+      const c = document.createElement('div');
+      c.className = 'source-chip';
+      c.textContent = s;
+      sw.appendChild(c);
+    });
+    div.appendChild(sw);
+  }
+
+  msgs.appendChild(div);
+  scrollChat();
+  return div;
+}
+
+function addErrorMessage(text) {
+  removeWelcome();
+  const msgs = document.getElementById('messages');
+  const div  = document.createElement('div');
+  div.className = 'msg ai error';
+  const meta   = document.createElement('div');
+  meta.className = 'msg-meta';
+  meta.textContent = 'ERROR';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = text;
+  div.appendChild(meta);
+  div.appendChild(bubble);
+  msgs.appendChild(div);
+  scrollChat();
+}
+
+function addThinking() {
+  removeWelcome();
+  const msgs = document.getElementById('messages');
+  const wrap = document.createElement('div');
+  wrap.className = 'msg ai'; wrap.id = 'thinkingMsg';
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta'; meta.textContent = 'NEXUS · THINKING';
+  const bubble = document.createElement('div');
+  bubble.className = 'thinking-bubble';
+  bubble.innerHTML = '<div class="dot"></div><div class="dot"></div><div class="dot"></div>';
+  wrap.appendChild(meta); wrap.appendChild(bubble);
+  msgs.appendChild(wrap);
+  scrollChat();
+}
+
+function removeThinking() {
+  const t = document.getElementById('thinkingMsg');
+  if (t) t.remove();
+}
+
+function setThinking(v) {
+  isThinking = v;
+  document.getElementById('sendBtn').disabled     = v || !docLoaded;
+  document.getElementById('questionInput').disabled = v;
+  document.getElementById('btnSummarize').disabled  = v || !docLoaded;
+}
+
+// ── File upload ──────────────────────────────────────────────────────────────
+const uploadZone = document.getElementById('uploadZone');
+uploadZone.addEventListener('dragover',  e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('dragover');
+  const file = e.dataTransfer.files[0];
+  if (file) uploadFile(file);
+});
+document.getElementById('fileInput').addEventListener('change', e => {
+  if (e.target.files[0]) uploadFile(e.target.files[0]);
+});
+
+async function uploadFile(file) {
+  if (!file.name.endsWith('.pdf')) { toast('Only PDF files are supported', 'error'); return; }
+
+  const progressWrap = document.getElementById('progressWrap');
+  const progressBar  = document.getElementById('progressBar');
+  progressWrap.classList.add('show');
+  progressBar.style.width = '30%';
+  toast('Uploading and indexing document…', 'info', 8000);
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  try {
+    progressBar.style.width = '70%';
+    const res  = await fetch('/api/upload', { method: 'POST', body: formData });
+    const data = await res.json();
+    progressBar.style.width = '100%';
+
+    setTimeout(() => { progressWrap.classList.remove('show'); progressBar.style.width = '0%'; }, 600);
+
+    if (data.error) { toast(data.error, 'error'); return; }
+
+    // Update stats
+    const name = data.filename.length > 22 ? data.filename.slice(0,22)+'…' : data.filename;
+    document.getElementById('statFile').textContent   = name;
+    document.getElementById('statPages').textContent  = data.pages;
+    document.getElementById('statChunks').textContent = data.chunks;
+    document.getElementById('statChars').textContent  = data.chars.toLocaleString();
+    document.getElementById('docStats').classList.add('show');
+
+    setDocState(true);
+    toast(`✓ ${data.message}`, 'success');
+    addMessage('ai', `Document "${data.filename}" successfully ingested.\n\n📄 Pages: ${data.pages}\n🔢 Chunks indexed: ${data.chunks}\n📝 Characters: ${data.chars.toLocaleString()}\n\nYou can now ask questions or request a summary.`);
+
+  } catch(err) {
+    progressWrap.classList.remove('show');
+    toast('Upload failed: ' + err.message, 'error');
+  }
+}
+
+// ── Question ─────────────────────────────────────────────────────────────────
+async function sendQuestion() {
+  const input = document.getElementById('questionInput');
+  const q = input.value.trim();
+  if (!q || isThinking || !docLoaded) return;
+
+  input.value = ''; input.style.height = 'auto';
+  addMessage('user', q);
+  setThinking(true); addThinking();
+
+  try {
+    const res  = await fetch('/api/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q })
+    });
+    const data = await res.json();
+    removeThinking();
+
+    if (data.error) { addErrorMessage(data.error); }
+    else            { addMessage('ai', data.answer, data.sources || []); }
+
+  } catch(err) {
+    removeThinking();
+    addErrorMessage('Network error: ' + err.message);
+  } finally {
+    setThinking(false);
+  }
+}
+
+async function summarize() {
+  if (isThinking || !docLoaded) return;
+  addMessage('user', 'Summarize the document');
+  setThinking(true); addThinking();
+
+  try {
+    const res  = await fetch('/api/summarize', { method: 'POST' });
+    const data = await res.json();
+    removeThinking();
+
+    if (data.error) { addErrorMessage(data.error); }
+    else            { addMessage('ai', data.answer); }
+
+  } catch(err) {
+    removeThinking();
+    addErrorMessage('Error: ' + err.message);
+  } finally {
+    setThinking(false);
+  }
+}
+
+async function resetDoc() {
+  await fetch('/api/reset', { method: 'POST' });
+  setDocState(false);
+  document.getElementById('docStats').classList.remove('show');
+  document.getElementById('messages').innerHTML = `
+    <div class="welcome-state" id="welcomeState">
+      <div class="w-icon">🧠</div>
+      <p>Upload a PDF document to begin intelligent analysis powered by Ollama Mistral + RAG</p>
+    </div>`;
+  toast('Document cleared', 'info');
+}
+
+function usePrompt(el) {
+  const input = document.getElementById('questionInput');
+  input.value = el.textContent;
+  autoResize(input);
+  input.focus();
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault(); sendQuestion();
+  }
+}
+</script>
+</body>
+</html>
